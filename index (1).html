@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kho Game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, sans-serif; color: #fff; min-height: 100vh;
+    background: radial-gradient(circle at 10% 0%, #4c1d95 0, transparent 40%),
+                radial-gradient(circle at 100% 30%, #0e7490 0, transparent 35%), #0b0b18;
+  }
+  button, input { font: inherit; color: #fff; }
+  button { cursor: pointer; border: 0; background: none; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: rgba(11,11,24,.85); border-bottom: 1px solid rgba(255,255,255,.08); }
+  #menuBtn { font-size: 26px; padding: 0 6px; }
+  .logo { font-size: 20px; font-weight: 800; }
+  .screen { max-width: 1000px; margin: auto; padding: 24px 16px; }
+  .hidden { display: none !important; }
+  .hero { text-align: center; padding: 20px 0 30px; }
+  .icon { font-size: 60px; animation: bay 3s ease-in-out infinite; }
+  @keyframes bay { 50% { transform: translateY(-10px); } }
+  h1 { font-size: 30px; margin: 10px 0 8px; background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: #a5b4fc; }
+  h2 { font-size: 20px; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .card { border-radius: 18px; padding: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
+  .thumb { height: 110px; border-radius: 12px; display: grid; place-items: center; font-size: 40px; background: linear-gradient(135deg, #312e81, #155e75); margin-bottom: 8px; }
+
+  /* Menu bên trái */
+  #overlay { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); }
+  #drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 11; width: 250px; padding: 20px 14px; background: #15152b; transform: translateX(-100%); visibility: hidden; transition: .25s; }
+  #drawer.open { transform: none; visibility: visible; }
+  #userName { padding: 0 6px 16px; color: #a5b4fc; word-break: break-word; }
+  .item { display: block; width: 100%; text-align: left; padding: 14px; margin-bottom: 10px; border-radius: 12px; background: rgba(255,255,255,.07); }
+
+  /* Nút dấu + */
+  #addBtn { display: grid; place-items: center; width: 150px; height: 150px; margin: 20px auto; font-size: 70px; border-radius: 24px; border: 2px dashed #a78bfa; background: rgba(167,139,250,.1); }
+  #fileInfo { text-align: center; color: #a5b4fc; word-break: break-all; }
+
+  /* Hộp thoại */
+  .modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.7); }
+  .box { width: 100%; max-width: 340px; padding: 22px; border-radius: 18px; background: #1c1c36; text-align: center; }
+  .box input { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 10px; border: 1px solid #3f3f66; background: #101024; }
+  .main-btn { width: 100%; padding: 12px; margin-top: 10px; border-radius: 10px; font-weight: 700; background: linear-gradient(90deg, #7c3aed, #db2777); }
+  .close { width: 100%; padding: 10px; margin-top: 6px; color: #94a3b8; }
+  .get { display: block; margin-top: 10px; padding: 10px; border-radius: 10px; text-align: center; color: #fff; text-decoration: none; background: #16a34a; }
+  .card { overflow-wrap: anywhere; }
+  select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #3f3f66; background: #101024; color: #fff; font: inherit; }
+  .pick { display: grid; place-items: center; height: 150px; margin-bottom: 10px; border-radius: 12px; border: 2px dashed #a78bfa; font-size: 48px; overflow: hidden; cursor: pointer; }
+  .pick small { display: block; font-size: 14px; }
+  .pick img, .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb { overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .thumb img { pointer-events: none; }
+  #noticeText { white-space: pre-line; }
+  .error { color: #fca5a5; font-size: 14px; min-height: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <button id="menuBtn" aria-label="Mở menu">☰</button>
+  <div class="logo">🎮 Kho Game</div>
+</header>
+
+<div id="overlay" class="hidden"></div>
+<aside id="drawer">
+  <div id="userName"></div>
+  <button class="item" id="homeItem">🏠 Trang chủ</button>
+  <button class="item" id="loginItem"></button>
+  <button class="item" id="uploadItem">⬆️ Đăng game</button>
+  <button class="item" id="settingItem">⚙️ Cài đặt</button>
+</aside>
+
+<!-- Màn hình chủ -->
+<section id="home" class="screen">
+  <div class="hero">
+    <div class="icon">🕹️</div>
+    <h1>Thế giới game của bạn</h1>
+    <p class="sub">Đăng game, tải game, chơi thỏa thích</p>
+  </div>
+  <h2>Game mới nhất</h2>
+  <div class="grid" id="list"></div>
+  <p class="sub" id="status">Đang tải...</p>
+</section>
+
+<!-- Màn hình đăng game -->
+<section id="upload" class="screen hidden">
+  <h2 style="text-align:center">Đăng game</h2>
+  <button id="addBtn" aria-label="Thêm game">+</button>
+  <p class="sub" style="text-align:center">Bấm dấu + để thêm game</p>
+  <form id="gameForm" class="box hidden" style="margin:16px auto">
+    <label class="pick" id="pick"><span id="pickText">+<small>Thêm ảnh game</small></span><img id="preview" class="hidden" alt=""><input type="file" id="gImg" accept="image/*" class="hidden"></label>
+    <input id="gName" placeholder="Tên game" maxlength="60" required>
+    <input id="gDesc" placeholder="Mô tả ngắn" maxlength="200">
+    <input id="gLink" placeholder="https://... hoặc games/ten.apk" maxlength="500" required>
+    <select id="gMode"><option value="public">🌍 Công khai</option><option value="private">🔒 Riêng tư / đang làm</option></select>
+    <p class="error" id="gError"></p>
+    <button class="main-btn" id="saveBtn">Đăng game</button>
+    <button type="button" class="close" id="cancelBtn">Hủy</button>
+  </form>
+  <div id="myLists" class="hidden">
+    <h2>🌍 Game đã đăng công khai</h2>
+    <div class="grid" id="myPublic"></div>
+    <h2 style="margin-top:24px">🔒 Game riêng tư</h2>
+    <div class="grid" id="myPrivate"></div>
+    <p class="sub" style="margin-top:14px">Nhấn giữ ảnh game để sửa hoặc xem lượt tải.</p>
+  </div>
+</section>
+
+<!-- Hộp đăng nhập -->
+<div id="loginModal" class="modal hidden">
+  <form class="box" id="loginForm">
+    <h2>Đăng nhập</h2>
+    <input id="email" type="email" placeholder="Email" required>
+    <input id="pass" type="password" placeholder="Mật khẩu (ít nhất 6 ký tự)" minlength="6" required>
+    <p class="error" id="error"></p>
+    <button class="main-btn">Đăng nhập</button>
+    <button type="button" class="close" id="regBtn">Tạo tài khoản mới</button>
+    <button type="button" class="close">Đóng</button>
+  </form>
+</div>
+
+<!-- Hộp xác nhận -->
+<div id="confirm" class="modal hidden">
+  <div class="box">
+    <h2 id="confirmText"></h2>
+    <button class="main-btn" id="yesBtn">Đồng ý</button>
+    <button class="close">Hủy</button>
+  </div>
+</div>
+
+<!-- Menu khi nhấn giữ ảnh -->
+<div id="action" class="modal hidden">
+  <div class="box">
+    <h2 id="actionTitle"></h2>
+    <button class="main-btn" id="editBtn">✏️ Chỉnh sửa</button>
+    <button class="main-btn" id="infoBtn">📊 Thông tin, lượt tải</button>
+    <button class="close" id="delBtn">🗑 Xóa game</button>
+    <button class="close">Đóng</button>
+  </div>
+</div>
+
+<!-- Hộp thông báo -->
+<div id="notice" class="modal hidden">
+  <div class="box">
+    <h2 id="noticeTitle"></h2>
+    <p id="noticeText" class="sub"></p>
+    <button class="main-btn hidden" id="goLogin">Đăng nhập ngay</button>
+    <button class="close">Đóng</button>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, push, set, update, remove, onValue, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAxAIBOEzcPgHuGAfnZAxwTrCU4BZZpa5Q",
+  authDomain: "trang-web-game.firebaseapp.com",
+  databaseURL: "https://trang-web-game-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "trang-web-game",
+  appId: "1:682664328355:web:b7c9aae2a0c81723925316"
+});
+const auth = getAuth(app);
+const db = getDatabase(app);
+const $ = id => document.getElementById(id);
+const CHU_SO_HUU = "hvvoh80@gmail.com";
+let user = null;
+let congKhai = {}, riengTu = {}, luotTai = {};
+let dangSua = null;   // { id, mode } khi đang chỉnh sửa
+let anhMoi = "";
+let ngungNghe = null;
+
+function menu(mo) {
+  $("drawer").classList.toggle("open", mo);
+  $("overlay").classList.toggle("hidden", !mo);
+}
+function chuyenManHinh(ten) {
+  $("home").classList.toggle("hidden", ten !== "home");
+  $("upload").classList.toggle("hidden", ten !== "upload");
+  menu(false);
+}
+function thongBao(tieuDe, noiDung, canDangNhap) {
+  $("noticeTitle").textContent = tieuDe;
+  $("noticeText").textContent = noiDung;
+  $("goLogin").classList.toggle("hidden", !canDangNhap);
+  $("notice").classList.remove("hidden");
+}
+function hoi(cauHoi, khiDongY) {
+  $("confirmText").textContent = cauHoi;
+  $("yesBtn").onclick = () => { $("confirm").classList.add("hidden"); khiDongY(); };
+  $("confirm").classList.remove("hidden");
+}
+function moDangNhap() {
+  menu(false);
+  $("notice").classList.add("hidden");
+  $("error").textContent = "";
+  $("loginForm").reset();
+  $("loginModal").classList.remove("hidden");
+}
+
+function linkHopLe(link) {
+  return String(link).startsWith("https://") || String(link).startsWith("games/");
+}
+function tao(the, lop, chu) {
+  const el = document.createElement(the);
+  el.className = lop;
+  el.textContent = chu;
+  return el;
+}
+
+function nhanGiu(el, viec) {
+  let hen;
+  const huy = () => clearTimeout(hen);
+  el.onpointerdown = () => { huy(); hen = setTimeout(viec, 600); };
+  el.onpointerup = el.onpointerleave = el.onpointercancel = huy;
+  el.oncontextmenu = e => { e.preventDefault(); huy(); viec(); };
+}
+
+function theGame(id, g, mode) {
+  const card = tao("div", "card", "");
+  const thumb = tao("div", "thumb", "");
+  if (String(g.anh).startsWith("data:image/")) {
+    const img = document.createElement("img");
+    img.src = g.anh; img.alt = g.ten;
+    thumb.append(img);
+  } else thumb.textContent = "🎮";
+  nhanGiu(thumb, () => moMenuGame(id, g, mode));
+  card.append(thumb, tao("h3", "", g.ten), tao("p", "sub", g.mota || ""));
+  if (linkHopLe(g.link)) {
+    const a = tao("a", "get", "⬇ Tải về");
+    a.href = g.link;
+    if (g.link.startsWith("games/")) a.download = "";
+    else { a.target = "_blank"; a.rel = "noopener"; }
+    if (mode === "public") a.onclick = () => set(ref(db, "downloads/" + id), increment(1)).catch(() => {});
+    card.append(a);
+  }
+  return card;
+}
+
+function ve(oChua, ds, mode, trong) {
+  const cacThe = ds.map(([id, g]) => theGame(id, g, mode));
+  $(oChua).replaceChildren(...(cacThe.length ? cacThe : [tao("p", "sub", trong)]));
+}
+function veDanhSach() {
+  const tatCa = Object.entries(congKhai).reverse();
+  $("status").textContent = "";
+  ve("list", tatCa, "public", "Chưa có game nào");
+  ve("myPublic", tatCa.filter(([, g]) => user && g.uid === user.uid), "public", "Chưa có");
+  ve("myPrivate", Object.entries(riengTu).reverse(), "private", "Chưa có");
+}
+
+function moMenuGame(id, g, mode) {
+  const laCuaToi = user && g.uid === user.uid;
+  const laChu = user && user.email === CHU_SO_HUU;
+  $("actionTitle").textContent = g.ten;
+  $("editBtn").classList.toggle("hidden", !laCuaToi);
+  $("delBtn").classList.toggle("hidden", !laCuaToi && !laChu);
+  $("editBtn").onclick = () => { $("action").classList.add("hidden"); moForm(id, g, mode); };
+  $("infoBtn").onclick = () => {
+    $("action").classList.add("hidden");
+    thongBao("📊 " + g.ten,
+      "Lượt tải: " + (luotTai[id] || 0) +
+      "\nChế độ: " + (mode === "public" ? "Công khai" : "Riêng tư") +
+      "\nNgày đăng: " + (g.ngay ? new Date(g.ngay).toLocaleDateString("vi-VN") : "không rõ"));
+  };
+  $("delBtn").onclick = () => {
+    $("action").classList.add("hidden");
+    const duong = mode === "public" ? "games/" + id : "private/" + user.uid + "/" + id;
+    hoi("Xóa game " + g.ten + "?", () => remove(ref(db, duong)).catch(e => thongBao("Lỗi", e.message)));
+  };
+  $("action").classList.remove("hidden");
+}
+
+function hienAnh(anh) {
+  anhMoi = anh || "";
+  $("preview").src = anhMoi;
+  $("preview").classList.toggle("hidden", !anhMoi);
+  $("pickText").classList.toggle("hidden", !!anhMoi);
+}
+function dongForm() {
+  dangSua = null;
+  $("gameForm").reset();
+  $("gameForm").classList.add("hidden");
+  $("gError").textContent = "";
+  hienAnh("");
+}
+function moForm(id, g, mode) {
+  dongForm();
+  if (id) {
+    dangSua = { id, mode, ngay: g.ngay };
+    $("gName").value = g.ten;
+    $("gDesc").value = g.mota || "";
+    $("gLink").value = g.link;
+    $("gMode").value = mode;
+    hienAnh(g.anh);
+  }
+  $("saveBtn").textContent = id ? "Lưu thay đổi" : "Đăng game";
+  chuyenManHinh("upload");
+  $("gameForm").classList.remove("hidden");
+  $("gameForm").scrollIntoView();
+}
+
+// Thu nhỏ ảnh trước khi lưu vào database
+$("gImg").onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const tiLe = Math.min(1, 400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * tiLe);
+    c.height = Math.round(bmp.height * tiLe);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    hienAnh(c.toDataURL("image/jpeg", 0.7));
+    $("gError").textContent = "";
+  } catch (err) {
+    $("gError").textContent = "Không đọc được ảnh này";
+  }
+};
+
+onAuthStateChanged(auth, u => {
+  user = u;
+  if (ngungNghe) { ngungNghe(); ngungNghe = null; }
+  riengTu = {};
+  if (u) ngungNghe = onValue(ref(db, "private/" + u.uid), snap => { riengTu = snap.val() || {}; veDanhSach(); },
+    err => thongBao("Lỗi", err.message));
+  $("userName").textContent = u ? (u.email === CHU_SO_HUU ? "👑 Chủ sở hữu: " : "👤 ") + u.email : "👤 Chưa đăng nhập";
+  $("loginItem").textContent = u ? "🚪 Đăng xuất" : "🔑 Đăng nhập tài khoản";
+  $("myLists").classList.toggle("hidden", !u);
+  if (!u) { dongForm(); $("action").classList.add("hidden"); }
+  veDanhSach();
+});
+onValue(ref(db, "games"), snap => { congKhai = snap.val() || {}; veDanhSach(); },
+  err => { $("status").textContent = "Không tải được danh sách: " + err.message; });
+onValue(ref(db, "downloads"), snap => { luotTai = snap.val() || {}; });
+
+$("menuBtn").onclick = () => menu(true);
+$("overlay").onclick = () => menu(false);
+$("homeItem").onclick = () => chuyenManHinh("home");
+$("uploadItem").onclick = () => chuyenManHinh("upload");
+$("settingItem").onclick = () => { menu(false); thongBao("⚙️ Cài đặt", "Phần này đang được làm."); };
+$("goLogin").onclick = moDangNhap;
+$("loginItem").onclick = () => {
+  if (!user) return moDangNhap();
+  menu(false);
+  hoi("Bạn có muốn đăng xuất không?", () => signOut(auth));
+};
+document.querySelectorAll(".close").forEach(b => {
+  if (b.id !== "regBtn" && b.id !== "delBtn" && b.id !== "cancelBtn") b.onclick = () => b.closest(".modal").classList.add("hidden");
+});
+$("cancelBtn").onclick = dongForm;
+
+async function vaoTaiKhoan(ham) {
+  if (!$("loginForm").reportValidity()) return;
+  const email = $("email").value.trim(), matKhau = $("pass").value;
+  if (ham === createUserWithEmailAndPassword && matKhau.toLowerCase() === email.toLowerCase()) {
+    $("error").textContent = "Mật khẩu không được giống email";
+    return;
+  }
+  $("error").textContent = "Đang xử lý...";
+  try {
+    await ham(auth, email, matKhau);
+    $("loginModal").classList.add("hidden");
+  } catch (e) {
+    $("error").textContent = "Không được: " + e.code;
+  }
+}
+$("loginForm").onsubmit = e => { e.preventDefault(); vaoTaiKhoan(signInWithEmailAndPassword); };
+$("regBtn").onclick = () => vaoTaiKhoan(createUserWithEmailAndPassword);
+
+$("addBtn").onclick = () => {
+  if (!user) return thongBao("⚠️ Thông báo", "Yêu cầu đăng nhập tài khoản!", true);
+  moForm();
+};
+
+$("gameForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!user) return;
+  const link = $("gLink").value.trim();
+  if (!linkHopLe(link)) { $("gError").textContent = "Link phải bắt đầu bằng https:// hoặc games/"; return; }
+  const mode = $("gMode").value;
+  const game = { ten: $("gName").value.trim(), mota: $("gDesc").value.trim(), link, uid: user.uid,
+                 ngay: (dangSua && dangSua.ngay) || Date.now() };
+  if (anhMoi) game.anh = anhMoi;
+  const id = dangSua ? dangSua.id : push(ref(db, "games")).key;
+  const duong = m => m === "public" ? "games/" + id : "private/" + user.uid + "/" + id;
+  const thayDoi = { [duong(mode)]: game };
+  if (dangSua && dangSua.mode !== mode) thayDoi[duong(dangSua.mode)] = null;
+  $("gError").textContent = "Đang lưu...";
+  $("saveBtn").disabled = true;
+  try {
+    await update(ref(db), thayDoi);
+    dongForm();
+  } catch (err) {
+    $("gError").textContent = "Lỗi: " + err.message;
+  }
+  $("saveBtn").disabled = false;
+};
+</script>
+</body>
+</html>
