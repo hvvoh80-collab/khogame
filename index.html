@@ -54,6 +54,22 @@
   .thumb { overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .thumb img { pointer-events: none; }
   #noticeText { white-space: pre-line; }
+  #drawer { display: flex; flex-direction: column; overflow-y: auto; }
+  .item { flex-shrink: 0; }
+  #updateItem { margin-top: auto; order: 2; }
+  #loginItem.out { order: 1; }
+
+  /* Máy tính, laptop */
+  @media (min-width: 900px) {
+    #menuBtn, #overlay { display: none !important; }
+    #drawer { transform: none; visibility: visible; border-right: 1px solid rgba(255,255,255,.08); }
+    header, .screen { margin-left: 250px; }
+    .screen { max-width: 1300px; padding: 32px 40px; }
+    #list, #pinList, #myPinned, #myPublic, #myPrivate { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
+    .thumb { height: 150px; }
+    h1 { font-size: 44px; }
+    .card:hover { border-color: #a78bfa; transform: translateY(-3px); transition: .2s; }
+  }
   .error { color: #fca5a5; font-size: 14px; min-height: 20px; }
 </style>
 </head>
@@ -71,6 +87,7 @@
   <button class="item" id="loginItem"></button>
   <button class="item" id="uploadItem">⬆️ Đăng game</button>
   <button class="item" id="settingItem">⚙️ Cài đặt</button>
+  <button class="item" id="updateItem">📢 Thông tin update</button>
 </aside>
 
 <!-- Màn hình chủ -->
@@ -79,6 +96,10 @@
     <div class="icon">🕹️</div>
     <h1>Thế giới game của bạn</h1>
     <p class="sub">Đăng game, tải game, chơi thỏa thích</p>
+  </div>
+  <div id="pinBox" class="hidden" style="margin-bottom:28px">
+    <h2>📌 Game được ghim</h2>
+    <div class="grid" id="pinList"></div>
   </div>
   <h2>Game mới nhất</h2>
   <div class="grid" id="list"></div>
@@ -101,6 +122,9 @@
     <button type="button" class="close" id="cancelBtn">Hủy</button>
   </form>
   <div id="myLists" class="hidden">
+    <h2>📌 Danh sách ghim</h2>
+    <div class="grid" id="myPinned"></div>
+    <p class="sub" style="margin:10px 0 24px">Chủ sở hữu có thể ghim game công khai vào đây.</p>
     <h2>🌍 Game đã đăng công khai</h2>
     <div class="grid" id="myPublic"></div>
     <h2 style="margin-top:24px">🔒 Game riêng tư</h2>
@@ -135,6 +159,7 @@
 <div id="action" class="modal hidden">
   <div class="box">
     <h2 id="actionTitle"></h2>
+    <button class="main-btn" id="pinBtn">📌 Ghim</button>
     <button class="main-btn" id="editBtn">✏️ Chỉnh sửa</button>
     <button class="main-btn" id="infoBtn">📊 Thông tin, lượt tải</button>
     <button class="close" id="delBtn">🗑 Xóa game</button>
@@ -172,6 +197,7 @@ let user = null;
 let congKhai = {}, riengTu = {}, luotTai = {};
 let dangSua = null;   // { id, mode } khi đang chỉnh sửa
 let anhMoi = "";
+let ghim = {};
 let ngungNghe = null;
 
 function menu(mo) {
@@ -249,6 +275,10 @@ function veDanhSach() {
   const tatCa = Object.entries(congKhai).reverse();
   $("status").textContent = "";
   ve("list", tatCa, "public", "Chưa có game nào");
+  const daGhim = tatCa.filter(([id]) => ghim[id]);
+  $("pinBox").classList.toggle("hidden", !daGhim.length);
+  ve("pinList", daGhim, "public", "");
+  ve("myPinned", daGhim, "public", "Chưa có game được ghim");
   ve("myPublic", tatCa.filter(([, g]) => user && g.uid === user.uid), "public", "Chưa có");
   ve("myPrivate", Object.entries(riengTu).reverse(), "private", "Chưa có");
 }
@@ -258,6 +288,12 @@ function moMenuGame(id, g, mode) {
   const laChu = user && user.email === CHU_SO_HUU;
   $("actionTitle").textContent = g.ten;
   $("editBtn").classList.toggle("hidden", !laCuaToi);
+  $("pinBtn").classList.toggle("hidden", !laChu || mode !== "public");
+  $("pinBtn").textContent = ghim[id] ? "📌 Bỏ ghim" : "📌 Ghim";
+  $("pinBtn").onclick = () => {
+    $("action").classList.add("hidden");
+    set(ref(db, "pins/" + id), ghim[id] ? null : true).catch(e => thongBao("Lỗi", e.message));
+  };
   $("delBtn").classList.toggle("hidden", !laCuaToi && !laChu);
   $("editBtn").onclick = () => { $("action").classList.add("hidden"); moForm(id, g, mode); };
   $("infoBtn").onclick = () => {
@@ -332,10 +368,12 @@ onAuthStateChanged(auth, u => {
   $("loginItem").textContent = u ? "🚪 Đăng xuất" : "🔑 Đăng nhập tài khoản";
   $("myLists").classList.toggle("hidden", !u);
   if (!u) { dongForm(); $("action").classList.add("hidden"); }
+  $("loginItem").classList.toggle("out", !!u);
   veDanhSach();
 });
 onValue(ref(db, "games"), snap => { congKhai = snap.val() || {}; veDanhSach(); },
   err => { $("status").textContent = "Không tải được danh sách: " + err.message; });
+onValue(ref(db, "pins"), snap => { ghim = snap.val() || {}; veDanhSach(); });
 onValue(ref(db, "downloads"), snap => { luotTai = snap.val() || {}; });
 
 $("menuBtn").onclick = () => menu(true);
@@ -353,6 +391,11 @@ document.querySelectorAll(".close").forEach(b => {
   if (b.id !== "regBtn" && b.id !== "delBtn" && b.id !== "cancelBtn") b.onclick = () => b.closest(".modal").classList.add("hidden");
 });
 $("cancelBtn").onclick = dongForm;
+$("updateItem").onclick = () => {
+  menu(false);
+  thongBao("📢 Thông tin update",
+    "Bản 29/12/2026\n• Thêm danh sách Game được ghim\n• Giao diện cho máy tính, laptop\n• Đổi vị trí nút Đăng xuất");
+};
 
 async function vaoTaiKhoan(ham) {
   if (!$("loginForm").reportValidity()) return;
