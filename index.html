@@ -66,8 +66,7 @@
     header, .screen { margin-left: 250px; }
     .screen { max-width: 1300px; padding: 32px 40px; }
     #list, #pinList, #myPinned, #myPublic, #myPrivate { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
-    .thumb { height: 150px; }
-    h1 { font-size: 44px; }
+        h1 { font-size: 44px; }
     .card:hover { border-color: #a78bfa; transform: translateY(-3px); transition: .2s; }
   }
   /* Không cắt ảnh */
@@ -103,6 +102,19 @@
   #verList button.on { background: linear-gradient(90deg, #7c3aed, #db2777); font-weight: 700; }
   #verInfo { flex: 1; overflow-y: auto; padding: 18px; }
   #verInfo li { margin: 0 0 10px 18px; }
+  .thumb, .pick { position: relative; }
+  .thumb { height: auto; aspect-ratio: 1 / 1; }
+  .thumb img, .pick img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .pick { height: auto; aspect-ratio: 1 / 1; }
+
+  /* Dung lượng */
+  .sizeRow { display: flex; gap: 8px; }
+  .box .sizeRow input { flex: 1; min-width: 0; }
+  .sizeRow select { width: 90px; flex-shrink: 0; margin-bottom: 10px; }
+
+  /* Chặn VPN */
+  #vpnBlock { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #0b0b18; }
+  #vpnBlock .main-btn { max-width: 240px; }
   .error { color: #fca5a5; font-size: 14px; min-height: 20px; }
 </style>
 </head>
@@ -149,7 +161,10 @@
     <input id="gName" placeholder="Tên game" maxlength="60" required>
     <input id="gDesc" placeholder="Mô tả ngắn" maxlength="200">
     <input id="gLink" placeholder="https://... hoặc games/ten.apk" maxlength="500" required>
-    <input id="size" type="number" min="0.001" step="any" placeholder="Dung lượng (GB), ví dụ 1.5 hoặc 0.08" required>
+    <div class="sizeRow">
+      <input id="size" type="number" min="0.001" step="any" placeholder="Dung lượng" required>
+      <select id="unit" aria-label="Đơn vị"><option>B</option><option>KB</option><option selected>MB</option><option>GB</option><option>TB</option></select>
+    </div>
     <button type="button" id="devBtn">📱 Hỗ trợ thiết bị: chưa chọn</button>
     <select id="gMode"><option value="public">🌍 Công khai</option><option value="private">🔒 Riêng tư / đang làm</option></select>
     <p class="error" id="gError"></p>
@@ -240,6 +255,13 @@
   </div>
 </div>
 
+<!-- Chặn VPN -->
+<div id="vpnBlock" class="hidden">
+  <h2>⛔ Lỗi 4: Cấm bật VPN</h2>
+  <p class="sub" id="vpnText">Hãy tắt VPN. Trang sẽ tự kiểm tra lại.</p>
+  <button class="main-btn hidden" id="retryBtn">Thử lại</button>
+</div>
+
 <!-- Hộp thông báo -->
 <div id="notice" class="modal hidden">
   <div class="box">
@@ -274,10 +296,18 @@ let ghim = {};
 let luotXem = {}, binhChon = {};
 let dangXem = null;   // { id, mode }
 let daNhanGiu = false;
+const lucThoat = {};
+let maMay = "";
+try { maMay = localStorage.getItem("maMay") || ""; } catch (e) {}
+if (!maMay) {
+  maMay = "may-" + Math.random().toString(36).slice(2, 12);
+  try { localStorage.setItem("maMay", maMay); } catch (e) {}
+}
 let thietBi = [];
 const THIET_BI = ["Điện thoại Android","Máy tính bảng Android","iPhone","iPad","PC Windows","Laptop Windows","iMac / Mac mini","MacBook","PC / Laptop Linux","Chromebook","HarmonyOS","Trình duyệt web","Steam Deck","PlayStation 4","PlayStation 5","Xbox One","Xbox Series X|S","Nintendo Switch","Nintendo Switch 2","Android TV","Apple TV","Kính VR Meta Quest","Apple Vision Pro","Đồng hồ thông minh"];
 // Bản mới: thêm một mục vào ĐẦU danh sách này
 const BAN_CAP_NHAT = [
+  { so: "2.3.0", ngay: "01/01/2027", muc: ["Mỗi người chỉ tính 1 lượt xem cho mỗi game", "Chọn đơn vị dung lượng: B, KB, MB, GB, TB", "Lỗi 1: vào lại game quá nhanh", "Lỗi 4: không cho dùng VPN", "Sửa ảnh game bị cắt"] },
   { so: "2.1.0", ngay: "30/12/2026", muc: ["Bấm vào game để xem trang chi tiết", "Thích, không thích, lượt xem, lượt tải, dung lượng", "Chọn thiết bị hỗ trợ khi đăng game", "Ảnh game hiện đầy đủ, không bị cắt", "Màn hình Thông tin update mới"] },
   { so: "1.0", ngay: "29/12/2026", muc: ["Đăng nhập, đăng và tải game", "Danh sách công khai, riêng tư và ghim", "Giao diện cho điện thoại và máy tính"] }
 ];
@@ -374,16 +404,24 @@ function veDanhSach() {
 }
 
 const demTai = id => set(ref(db, "downloads/" + id), increment(1)).catch(() => {});
-const dungLuong = gb => !gb ? "Chưa cập nhật" : gb < 1 ? Math.round(gb * 1024 * 10) / 10 + " MB" : gb + " GB";
+// Luật Firebase chỉ cho ghi lần đầu, nên lần sau không được cộng thêm
+const demXem = id => {
+  const ma = user ? user.uid : maMay;
+  if (!(luotXem[id] || {})[ma]) set(ref(db, "viewers/" + id + "/" + ma), true).catch(() => {});
+};
+const dungLuong = g => g.dl ? g.dl + " " + g.donVi : g.gb ? g.gb + " GB" : "Chưa cập nhật";
 
 function moChiTiet(id, mode) {
+  const cho = 5000 - (Date.now() - (lucThoat[id] || 0));
+  if (cho > 0) return thongBao("⚠️ Lỗi 1", "Bạn vào lại quá nhanh. Đợi " + Math.ceil(cho / 1000) + " giây rồi thử lại.");
   dangXem = { id, mode };
-  if (mode === "public") set(ref(db, "views/" + id), increment(1)).catch(() => {});
+  if (mode === "public") demXem(id);
   veChiTiet();
   $("detail").classList.remove("hidden");
   $("detail").querySelector(".body").scrollTop = 0;
 }
 function dongChiTiet() {
+  if (dangXem) lucThoat[dangXem.id] = Date.now();
   dangXem = null;
   $("detail").classList.add("hidden");
 }
@@ -396,9 +434,9 @@ function veChiTiet() {
   const thietBiText = !ds.length ? "Chưa cập nhật" : ds.length === THIET_BI.length ? "Tất cả thiết bị" : ds.join(", ");
   $("dInfo").replaceChildren(
     tao("span", "", "📱 " + thietBiText),
-    tao("span", "", "💾 " + dungLuong(g.gb)),
+    tao("span", "", "💾 " + dungLuong(g)),
     tao("span", "", "⬇ " + (luotTai[id] || 0) + " lượt tải"),
-    tao("span", "", "👁 " + (luotXem[id] || 0) + " lượt xem"));
+    tao("span", "", "👁 " + Object.keys(luotXem[id] || {}).length + " người đã xem"));
   const phieu = binhChon[id] || {};
   const tong = Object.values(phieu).length;
   const thich = Object.values(phieu).filter(v => v === true).length;
@@ -511,7 +549,8 @@ function moForm(id, g, mode) {
     $("gLink").value = g.link;
     $("gMode").value = mode;
     hienAnh(g.anh);
-    $("size").value = g.gb || "";
+    $("size").value = g.dl || g.gb || "";
+    $("unit").value = g.donVi || (g.gb ? "GB" : "MB");
     thietBi = Array.isArray(g.thietBi) ? g.thietBi.filter(t => THIET_BI.includes(t)) : [];
     veThietBi();
   }
@@ -556,7 +595,7 @@ onValue(ref(db, "games"), snap => { congKhai = snap.val() || {}; veDanhSach(); }
   err => { $("status").textContent = "Không tải được danh sách: " + err.message; });
 onValue(ref(db, "pins"), snap => { ghim = snap.val() || {}; veDanhSach(); });
 onValue(ref(db, "downloads"), snap => { luotTai = snap.val() || {}; veChiTiet(); });
-onValue(ref(db, "views"), snap => { luotXem = snap.val() || {}; veChiTiet(); });
+onValue(ref(db, "viewers"), snap => { luotXem = snap.val() || {}; veChiTiet(); });
 onValue(ref(db, "votes"), snap => { binhChon = snap.val() || {}; veChiTiet(); });
 
 $("backBtn").onclick = dongChiTiet;
@@ -627,7 +666,8 @@ $("gameForm").onsubmit = async e => {
   const game = { ten: $("gName").value.trim(), mota: $("gDesc").value.trim(), link, uid: user.uid,
                  ngay: (dangSua && dangSua.ngay) || Date.now() };
   if (!thietBi.length) { $("gError").textContent = "Bạn phải chọn thiết bị hỗ trợ"; return; }
-  game.gb = Number($("size").value);
+  game.dl = Number($("size").value);
+  game.donVi = $("unit").value;
   game.thietBi = thietBi;
   if (anhMoi) game.anh = anhMoi;
   const id = dangSua ? dangSua.id : push(ref(db, "games")).key;
@@ -644,6 +684,35 @@ $("gameForm").onsubmit = async e => {
   }
   $("saveBtn").disabled = false;
 };
+
+
+// Đoán VPN: múi giờ của địa chỉ IP khác múi giờ trên máy
+let dangKiemTra = false, lanKiemTra = 0;
+async function kiemTraVPN() {
+  if (dangKiemTra) return;
+  dangKiemTra = true;
+  lanKiemTra = Date.now();
+  try {
+    const r = await (await fetch("https://ipwho.is/?fields=success,timezone", { cache: "no-store" })).json();
+    if (r.success && r.timezone) {
+      const lech = r.timezone.offset !== -new Date().getTimezoneOffset() * 60;
+      if (lech) {
+        $("vpnBlock").classList.remove("hidden");
+        $("retryBtn").classList.add("hidden");
+        $("vpnText").textContent = "Hãy tắt VPN. Trang sẽ tự kiểm tra lại.";
+      } else if (!$("vpnBlock").classList.contains("hidden")) {
+        $("retryBtn").classList.remove("hidden");
+        $("vpnText").textContent = "Đã tắt VPN. Bấm Thử lại để vào trang.";
+      }
+    }
+  } catch (e) {}   // Không kiểm tra được thì giữ nguyên trạng thái
+  dangKiemTra = false;
+}
+$("retryBtn").onclick = () => $("vpnBlock").classList.add("hidden");
+kiemTraVPN();
+setInterval(() => { if (!document.hidden && !$("vpnBlock").classList.contains("hidden")) kiemTraVPN(); }, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lanKiemTra > 30000) kiemTraVPN(); });
+addEventListener("online", kiemTraVPN);
 </script>
 </body>
 </html>
